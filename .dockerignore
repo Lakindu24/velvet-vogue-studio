@@ -1,0 +1,7 @@
+.git
+.github
+docs
+tests
+assets/uploads/*
+!assets/uploads/.htaccess
+*.md

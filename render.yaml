@@ -1,0 +1,24 @@
+# Render Blueprint. Deploys are triggered by the GitHub Actions "Deploy" workflow
+# (after CI passes), so Render's own auto-deploy is turned off.
+services:
+  - type: web
+    name: velvet-vogue-studio
+    runtime: docker
+    plan: free
+    autoDeploy: false
+    healthCheckPath: /index.php?page=home
+    envVars:
+      - key: VV_STUDIO_DB_HOST
+        sync: false
+      - key: VV_STUDIO_DB_PORT
+        value: "4000"
+      - key: VV_STUDIO_DB_NAME
+        value: velvet_vogue_studio
+      - key: VV_STUDIO_DB_USER
+        sync: false
+      - key: VV_STUDIO_DB_PASSWORD
+        sync: false
+      - key: VV_STUDIO_DB_SSL
+        value: "1"
+      - key: VV_STUDIO_PAYMENT_MODE
+        value: demo

@@ -22,7 +22,7 @@ function support_contacts(): array {
     return $contacts;
 }
 if(PHP_SAPI!=='cli'){ini_set('session.use_strict_mode','1');session_name('VVSTUDIO');session_set_cookie_params(['httponly'=>true,'samesite'=>'Lax','secure'=>!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off']);session_start();header('X-Content-Type-Options: nosniff');header('X-Frame-Options: DENY');header('Referrer-Policy: no-referrer');header("Content-Security-Policy: default-src 'self'; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; script-src 'self'; form-action 'self' https://sandbox.payhere.lk; base-uri 'self'; frame-ancestors 'none'");}
-function db():PDO{static $pdo;if(!$pdo){$c=config();$pdo=new PDO('mysql:host='.$c['host'].';port='.$c['port'].';dbname='.$c['database'].';charset=utf8mb4',$c['username'],$c['password'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_EMULATE_PREPARES=>false]);}return $pdo;}
+function db():PDO{static $pdo;if(!$pdo){$c=config();$pdo=new PDO('mysql:host='.$c['host'].';port='.$c['port'].';dbname='.$c['database'].';charset=utf8mb4',$c['username'],$c['password'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_EMULATE_PREPARES=>false]+(getenv('VV_STUDIO_DB_SSL')?[PDO::MYSQL_ATTR_SSL_CA=>getenv('VV_STUDIO_DB_SSL_CA')?:'/etc/ssl/certs/ca-certificates.crt']:[]));}return $pdo;}
 function all(string $sql,array $args=[]):array{$s=db()->prepare($sql);$s->execute($args);return $s->fetchAll();}
 function one(string $sql,array $args=[]):?array{return all($sql,$args)[0]??null;}
 function run(string $sql,array $args=[]):void{$s=db()->prepare($sql);$s->execute($args);}
