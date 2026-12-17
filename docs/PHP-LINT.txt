@@ -1,0 +1,9 @@
+No syntax errors detected in ./scripts/manage-user.php
+No syntax errors detected in ./tests/helpers.php
+No syntax errors detected in ./index.php
+No syntax errors detected in ./includes/config.php
+No syntax errors detected in ./includes/views.php
+No syntax errors detected in ./includes/admin.php
+No syntax errors detected in ./includes/bootstrap.php
+No syntax errors detected in ./includes/actions.php
+No syntax errors detected in ./payhere-notify.php

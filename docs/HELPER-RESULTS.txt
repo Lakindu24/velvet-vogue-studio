@@ -1,0 +1,15 @@
+PASS LKR formatting
+PASS fractional formatting
+PASS integer cents
+PASS standard delivery
+PASS free shipping threshold
+PASS empty shipping
+PASS subtotal
+PASS women chart UK
+PASS mens chart
+PASS trouser chart
+PASS bag chart
+PASS checkout signature
+PASS notify signature
+PASS escaping
+PASS reference format

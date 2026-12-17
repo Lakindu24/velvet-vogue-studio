@@ -1,0 +1,10 @@
+# Runtime uploads
+assets/uploads/*
+!assets/uploads/.htaccess
+
+# OS / editor
+Thumbs.db
+.DS_Store
+.vscode/
+.idea/
+

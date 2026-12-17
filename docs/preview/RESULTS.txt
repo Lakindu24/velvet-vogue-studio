@@ -1,0 +1,35 @@
+Fixture-based render tests (HTML rendered from PHP using isolated sample data; no MySQL; no live operations)
+1440 home: PASS
+1440 shop: PASS
+1440 product&id=3: PASS
+1440 cart: PASS
+1440 login: PASS
+1440 register: PASS
+1440 account: PASS
+1440 checkout: PASS
+1440 order&id=1: PASS
+1440 support: PASS
+1440 admin: PASS
+1440 admin-edit: PASS
+1440 admin-edit&id=3: PASS
+1440 admin&tab=orders: PASS
+1440 admin&tab=inquiries: PASS
+1440 product colour switch / size guide / quantity: PASS
+390 home: PASS
+390 shop: PASS
+390 product&id=3: PASS
+390 cart: PASS
+390 login: PASS
+390 register: PASS
+390 account: PASS
+390 checkout: PASS
+390 order&id=1: PASS
+390 support: PASS
+390 admin: PASS
+390 admin-edit: PASS
+390 admin-edit&id=3: PASS
+390 admin&tab=orders: PASS
+390 admin&tab=inquiries: PASS
+390 product colour switch / size guide / quantity: PASS
+390 mobile navigation: PASS
+390 mobile filter expansion: PASS
