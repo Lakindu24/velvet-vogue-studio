@@ -7,6 +7,15 @@ CREATE TABLE IF NOT EXISTS variants(id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,c
 CREATE TABLE IF NOT EXISTS orders(id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,reference VARCHAR(40) NOT NULL UNIQUE,user_id INT UNSIGNED NOT NULL,recipient VARCHAR(100) NOT NULL,email VARCHAR(190) NOT NULL,phone VARCHAR(30) NOT NULL,address VARCHAR(500) NOT NULL,city VARCHAR(80) NOT NULL,subtotal DECIMAL(12,2) NOT NULL,delivery DECIMAL(10,2) NOT NULL,total DECIMAL(12,2) NOT NULL,payment_method ENUM('cod','card_demo','payhere') NOT NULL,payment_status ENUM('pending','demo','paid','failed','cancelled','chargeback') NOT NULL DEFAULT 'pending',status ENUM('Awaiting payment','Placed','Processing','Shipped','Delivered','Cancelled','Review') NOT NULL,stock_released TINYINT NOT NULL DEFAULT 0,gateway_id VARCHAR(120) NULL,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,FOREIGN KEY(user_id) REFERENCES users(id)) ENGINE=InnoDB;
 CREATE TABLE IF NOT EXISTS order_items(id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,order_id INT UNSIGNED NOT NULL,variant_id INT UNSIGNED NOT NULL,product_name VARCHAR(120) NOT NULL,color VARCHAR(30) NOT NULL,size VARCHAR(16) NOT NULL,unit_price DECIMAL(10,2) NOT NULL,quantity INT UNSIGNED NOT NULL,FOREIGN KEY(order_id) REFERENCES orders(id),FOREIGN KEY(variant_id) REFERENCES variants(id)) ENGINE=InnoDB;
 CREATE TABLE IF NOT EXISTS inquiries(id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,reference VARCHAR(40) NOT NULL UNIQUE,user_id INT UNSIGNED NULL,name VARCHAR(100) NOT NULL,email VARCHAR(190) NOT NULL,category VARCHAR(40) NOT NULL,order_ref VARCHAR(40) NOT NULL DEFAULT '',message TEXT NOT NULL,status ENUM('New','Replied','Closed') NOT NULL DEFAULT 'New',reply TEXT NULL,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,FOREIGN KEY(user_id) REFERENCES users(id)) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS order_sample_cards (
+    order_id INT UNSIGNED PRIMARY KEY,
+    cardholder VARCHAR(80) NOT NULL,
+    brand VARCHAR(20) NOT NULL,
+    last_four CHAR(4) NOT NULL,
+    expiry_month TINYINT UNSIGNED NOT NULL,
+    expiry_year SMALLINT UNSIGNED NOT NULL,
+    FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
 INSERT IGNORE INTO products(id,name,category,gender,price,description,material,size_type) VALUES('1','Essential Cotton Tee','Casual','Unisex','2450','Soft everyday cotton jersey, with a classic crew neck and an easy fit.','Cotton jersey','top');
 INSERT IGNORE INTO product_colors(id,product_id,name,hex,image,fallback,source_url) VALUES('10','1','White','#e9e7df','https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?q=85&w=900','assets/images/1-white.svg','https://unsplash.com/');
 INSERT IGNORE INTO variants(color_id,size,stock) VALUES('10','XS','5');

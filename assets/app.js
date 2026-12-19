@@ -35,6 +35,97 @@ if (document.getElementById('help-topics')) {
     openLinkedAnswer();
     window.addEventListener('hashchange', openLinkedAnswer);
 }
+
+const sampleCardDetails = document.querySelector('[data-sample-card-details]');
+if (sampleCardDetails) {
+    const form = sampleCardDetails.form;
+    const option = form.querySelector('[value="sample_card"]');
+    const fixture = sampleCardDetails.dataset;
+    const name = sampleCardDetails.querySelector('[data-sample-name]');
+    const number = sampleCardDetails.querySelector('[data-sample-number]');
+    const expiry = sampleCardDetails.querySelector('[data-sample-expiry]');
+    const code = sampleCardDetails.querySelector('[data-sample-code]');
+    const error = sampleCardDetails.querySelector('[data-sample-card-error]');
+
+    function syncSampleFields() {
+        sampleCardDetails.hidden = !option.checked;
+        sampleCardDetails.disabled = !option.checked;
+        error.hidden = true;
+    }
+
+    option.disabled = false;
+    syncSampleFields();
+    form.addEventListener('change', event => {
+        if (event.target.name === 'payment_method') syncSampleFields();
+    });
+    expiry.addEventListener('input', () => {
+        const digits = expiry.value.replace(/\D/g, '').slice(0, 4);
+        expiry.value = digits.length > 2 ? digits.slice(0, 2) + '/' + digits.slice(2) : digits;
+    });
+    sampleCardDetails.addEventListener('input', () => { error.hidden = true; });
+    sampleCardDetails.querySelector('[data-fill-sample-card]').addEventListener('click', () => {
+        name.value = fixture.fixtureName;
+        number.value = fixture.fixtureNumber.replace(/(.{4})(?=.)/g, '$1 ');
+        expiry.value = fixture.fixtureExpiry;
+        code.value = fixture.fixtureCode;
+        error.hidden = true;
+    });
+
+    form.addEventListener('submit', event => {
+        if (!option.checked) return;
+        const cardNumber = number.value.replace(/[ -]/g, '');
+        const cardExpiry = expiry.value.replace(/\s/g, '');
+        const invalidField = [
+            [name, /^[^\p{C}]{1,80}$/u.test(name.value.trim()), 'Enter a sample cardholder name.'],
+            [number, /^[0-9]{12,19}$/.test(cardNumber), 'Enter a dummy card number with 12 to 19 digits.'],
+            [expiry, /^(0[1-9]|1[0-2])\/[0-9]{2}$/.test(cardExpiry), 'Enter the expiry in MM/YY format.'],
+            [code, /^[0-9]{3,4}$/.test(code.value.trim()), 'Enter a dummy security code with 3 or 4 digits.'],
+        ].find(([, valid]) => !valid);
+        if (invalidField) {
+            event.preventDefault();
+            error.textContent = invalidField[2];
+            error.hidden = false;
+            invalidField[0].focus();
+            return;
+        }
+        form.elements.sample_card_name.value = name.value.trim();
+        form.elements.sample_card_brand.value = cardNumber.startsWith('4') ? 'Visa' : 'Sample card';
+        form.elements.sample_card_last_four.value = cardNumber.slice(-4);
+        form.elements.sample_card_expiry.value = cardExpiry;
+    });
+}
+
+const payhereHandoff = document.querySelector('[data-payhere-handoff]');
+if (payhereHandoff) {
+    payhereHandoff.addEventListener('submit', () => {
+        payhereHandoff.querySelector('button[type="submit"]').disabled = true;
+    }, {once: true});
+    payhereHandoff.requestSubmit();
+}
+
+const paymentStatus = document.querySelector('[data-payment-status-url]');
+if (paymentStatus) {
+    let remainingChecks = 10;
+
+    async function checkPayment() {
+        try {
+            const response = await fetch(paymentStatus.dataset.paymentStatusUrl, {cache: 'no-store'});
+            if (response.status === 401 || response.status === 404) return;
+            if (response.ok) {
+                const result = await response.json();
+                if (result.payment_status !== 'pending') {
+                    location.reload();
+                    return;
+                }
+            }
+        } catch {
+            // The manual status link remains available after a network error.
+        }
+        if (--remainingChecks > 0) setTimeout(checkPayment, 2500);
+    }
+
+    setTimeout(checkPayment, 2500);
+}
 const menu=document.querySelector('.menu-toggle'),nav=document.querySelector('#nav');if(menu&&nav)menu.addEventListener('click',()=>{const open=nav.classList.toggle('open');menu.setAttribute('aria-expanded',String(open));});
 const shopFilters = document.querySelector('.shop-filters');
 if (shopFilters) {

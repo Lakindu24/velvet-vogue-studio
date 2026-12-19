@@ -21,8 +21,28 @@ function support_contacts(): array {
     }
     return $contacts;
 }
-if(PHP_SAPI!=='cli'){ini_set('session.use_strict_mode','1');session_name('VVSTUDIO');session_set_cookie_params(['httponly'=>true,'samesite'=>'Lax','secure'=>!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off']);session_start();header('X-Content-Type-Options: nosniff');header('X-Frame-Options: DENY');header('Referrer-Policy: no-referrer');header("Content-Security-Policy: default-src 'self'; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; script-src 'self'; form-action 'self' https://sandbox.payhere.lk; base-uri 'self'; frame-ancestors 'none'");}
-function db():PDO{static $pdo;if(!$pdo){$c=config();$pdo=new PDO('mysql:host='.$c['host'].';port='.$c['port'].';dbname='.$c['database'].';charset=utf8mb4',$c['username'],$c['password'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_EMULATE_PREPARES=>false]+(getenv('VV_STUDIO_DB_SSL')?[PDO::MYSQL_ATTR_SSL_CA=>getenv('VV_STUDIO_DB_SSL_CA')?:'/etc/ssl/certs/ca-certificates.crt']:[]));}return $pdo;}
+if(PHP_SAPI!=='cli'&&!defined('VV_STUDIO_STATELESS')){ini_set('session.use_strict_mode','1');session_name('VVSTUDIO');session_set_cookie_params(['httponly'=>true,'samesite'=>'Lax','secure'=>!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off']);session_start();header('X-Content-Type-Options: nosniff');header('X-Frame-Options: DENY');header('Referrer-Policy: no-referrer');header("Content-Security-Policy: default-src 'self'; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; script-src 'self'; form-action 'self' https://sandbox.payhere.lk; base-uri 'self'; frame-ancestors 'none'");}
+function db(): PDO {
+    static $pdo;
+    if ($pdo) return $pdo;
+
+    $settings = config();
+    $options = [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        PDO::ATTR_EMULATE_PREPARES => false,
+        PDO::ATTR_TIMEOUT => 5,
+    ];
+    if (filter_var(getenv('VV_STUDIO_DB_SSL'), FILTER_VALIDATE_BOOLEAN)) {
+        $ca = defined(Pdo\Mysql::class.'::ATTR_SSL_CA') ? Pdo\Mysql::ATTR_SSL_CA : PDO::MYSQL_ATTR_SSL_CA;
+        $verify = defined(Pdo\Mysql::class.'::ATTR_SSL_VERIFY_SERVER_CERT')
+            ? Pdo\Mysql::ATTR_SSL_VERIFY_SERVER_CERT : PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT;
+        $options[$ca] = getenv('VV_STUDIO_DB_SSL_CA') ?: '/etc/ssl/certs/ca-certificates.crt';
+        $options[$verify] = true;
+    }
+    $dsn = 'mysql:host='.$settings['host'].';port='.$settings['port'].';dbname='.$settings['database'].';charset=utf8mb4';
+    return $pdo = new PDO($dsn, $settings['username'], $settings['password'], $options);
+}
 function all(string $sql,array $args=[]):array{$s=db()->prepare($sql);$s->execute($args);return $s->fetchAll();}
 function one(string $sql,array $args=[]):?array{return all($sql,$args)[0]??null;}
 function run(string $sql,array $args=[]):void{$s=db()->prepare($sql);$s->execute($args);}
@@ -86,7 +106,5 @@ function image_tag(array $product, string $class = '', string $id = ''): string 
         <span class="product-photo-missing"'.($photo['image'] !== '' ? ' hidden' : '').'>Photo unavailable</span>';
 }
 function upload_photo(string $key):?string{if(!isset($_FILES[$key])||$_FILES[$key]['error']===UPLOAD_ERR_NO_FILE)return null;$f=$_FILES[$key];if($f['error']!==UPLOAD_ERR_OK||$f['size']>5000000)throw new DomainException('Choose an image under 5 MB.');$i=@getimagesize($f['tmp_name']);$types=[IMAGETYPE_JPEG=>'jpg',IMAGETYPE_PNG=>'png',IMAGETYPE_WEBP=>'webp'];if(!$i||!isset($types[$i[2]])||$i[0]>6000||$i[1]>6000)throw new DomainException('Choose a valid JPEG, PNG or WebP image.');$path='assets/uploads/'.bin2hex(random_bytes(16)).'.'.$types[$i[2]];if(!move_uploaded_file($f['tmp_name'],dirname(__DIR__).'/'.$path))throw new DomainException('Upload failed.');return $path;}
-function gateway_ready():bool{$c=config();return $c['payment_mode']==='sandbox'&&$c['merchant_id']!==''&&$c['merchant_secret']!==''&&filter_var($c['public_url'],FILTER_VALIDATE_URL)&&str_starts_with($c['public_url'],'https://');}
-function checkout_hash(string $merchant,string $ref,string $amount,string $secret):string{return strtoupper(md5($merchant.$ref.$amount.'LKR'.strtoupper(md5($secret))));}
-function notify_hash(string $merchant,string $ref,string $amount,string $currency,string $status,string $secret):string{return strtoupper(md5($merchant.$ref.$amount.$currency.$status.strtoupper(md5($secret))));}
+require_once __DIR__.'/payments.php';
 function release_stock(array $order):void{if($order['stock_released'])return;foreach(all('SELECT variant_id,quantity FROM order_items WHERE order_id=? ORDER BY variant_id',[$order['id']]) as $i)run('UPDATE variants SET stock=stock+? WHERE id=?',[$i['quantity'],$i['variant_id']]);run('UPDATE orders SET stock_released=1 WHERE id=?',[$order['id']]);}

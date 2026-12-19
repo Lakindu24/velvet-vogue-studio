@@ -131,7 +131,7 @@ img[data-product-photo][hidden] {
 }
 
 .theme-toggle:hover,
-.theme-toggle[aria-pressed="true"] {
+[data-theme="dark"] .theme-toggle {
     background: var(--stone);
 }
 
@@ -149,17 +149,16 @@ textarea::placeholder {
 }
 
 @media (761px <= width <= 1000px) {
-    .theme-toggle-label {
-        display: none;
-    }
-
-    .theme-toggle:not([hidden]) {
-        width: 42px;
-        padding: 0;
-    }
-
     .header nav {
-        gap: 15px;
+        gap: 12px;
+    }
+
+    .header {
+        gap: 10px;
+    }
+
+    .header .brand {
+        font-size: clamp(1.45rem, 3vw, 2rem);
     }
 }
 
@@ -172,25 +171,56 @@ textarea::placeholder {
         gap: 7px;
     }
 
-    .theme-toggle-label {
-        display: none;
-    }
-
     .theme-toggle:not([hidden]) {
-        width: 38px;
         min-height: 38px;
-        padding: 0;
+        padding-inline: 8px;
     }
 
     .admin-header .brand {
         font-size: clamp(1rem, 5vw, 1.2rem);
+    }
+
+    .admin-header .header-actions {
+        flex: 0 1 auto;
     }
 }
 
 :root:not([data-theme="dark"]) .theme-toggle-icon {
     width: 9px;
     height: 9px;
-    box-shadow: 0 0 0 2px currentColor, 0 0 0 4px transparent;
+    box-shadow: 0 0 0 2px currentColor;
     background: currentColor;
     margin-inline: 2px;
+}
+
+@media (max-width: 400px) {
+    .header {
+        gap: 6px;
+    }
+
+    .header .brand {
+        font-size: clamp(1rem, 5vw, 1.2rem);
+    }
+
+    .theme-toggle-icon {
+        display: none;
+    }
+}
+.sample-card-details {
+    border: 1px solid var(--line);
+    padding: 16px;
+    min-width: 0;
+}
+
+.sample-card-details legend {
+    padding-inline: 5px;
+    font-weight: 600;
+}
+
+.sample-card-details .text-link {
+    justify-self: start;
+}
+
+.sample-card-details [role="alert"] {
+    margin: 0;
 }

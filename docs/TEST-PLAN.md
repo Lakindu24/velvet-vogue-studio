@@ -1,6 +1,6 @@
 # Integration and acceptance test plan
 
-The following test cases are **not executed against MySQL** in the build environment. Execute locally with XAMPP and document observed results, screenshots and fixes. Fixture and helper evidence is separate.
+This checklist covers integration and manual acceptance. Run the remaining cases against an isolated XAMPP or staging database.
 
 | ID | Test | Expected result |
 |---|---|---|
@@ -20,8 +20,8 @@ The following test cases are **not executed against MySQL** in the build environ
 | T14 | Customer opens admin URL | Access denied |
 | T15 | Checkout unauthenticated | Sign-in required, cart retained |
 | T16 | COD checkout | Order + items persist, stock decreases, pending payment |
-| T17 | Local card success | Demo status, no card data and no funds collected |
-| T18 | Local card failure | Failed status and stock restored exactly once |
+| T17 | Select card and submit on the configured staging domain | The browser hands the order to PayHere?s hosted sandbox |
+| T18 | Attempt card checkout while the gateway is disabled or on the wrong host | The card submission is rejected and stock is unchanged |
 | T19 | Cancel pending order twice | Only first cancellation restores stock |
 | T20 | Change posted price (if inserted manually) | Server uses stored price, ignores client price |
 | T21 | Two sessions purchase final unit | One completes, other receives stock-change notice |
@@ -45,3 +45,5 @@ The following test cases are **not executed against MySQL** in the build environ
 
 ## Executed checks
 See HELPER-RESULTS.txt (15 checks), preview/RESULTS.txt (30 fixture layout checks and 4 interaction groups). PHP syntax and JS syntax passed. A mobile account grid overflow was detected and fixed; retest passed. The screenshots are isolated fixture renderings using local images and do not prove database or gateway functionality.
+
+`tests/payment-flow.py` covers card availability, cash on delivery, the PayHere handoff, signed checkout fields, invalid signatures and amounts, settlement, callback replay, late success, and chargeback on an isolated database. The hosted callback tests use local fixtures. Case T30 requires an authorised PayHere sandbox account on HTTPS staging.

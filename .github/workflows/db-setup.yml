@@ -1,6 +1,6 @@
 name: Database setup (manual)
 
-# Imports the schema into the hosted MySQL database and creates the admin account.
+# Imports the schema into the hosted MySQL database and optionally creates an admin.
 # Run it once from Actions -> "Database setup (manual)" -> Run workflow.
 
 on:
@@ -8,19 +8,20 @@ on:
     inputs:
       admin_email:
         description: Admin email
-        required: true
-        default: admin@velvetvogue.test
+        required: false
       create_admin:
         description: Create the admin account (needs the ADMIN_PASSWORD secret)
         type: boolean
-        default: true
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   setup:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    if: github.ref == 'refs/heads/main'
     environment: production
     env:
       VV_STUDIO_DB_HOST: ${{ secrets.DB_HOST }}
@@ -34,23 +35,33 @@ jobs:
 
       - uses: shivammathur/setup-php@v2
         with:
-          php-version: "8.2"
+          php-version: "8.5"
           extensions: pdo, pdo_mysql, mbstring, fileinfo, openssl
           tools: none
 
       - name: Import schema
+        env:
+          MYSQL_PWD: ${{ secrets.DB_PASSWORD }}
         run: |
-          # The hosted database already exists: drop CREATE DATABASE/USE and point at it.
-          sed -e '/^CREATE DATABASE/d' -e '/^USE /d' database/schema.sql > /tmp/schema.sql
-          mysql --host="$VV_STUDIO_DB_HOST" --port="${VV_STUDIO_DB_PORT:-3306}" \
-                --user="$VV_STUDIO_DB_USER" --password="$VV_STUDIO_DB_PASSWORD" \
-                --ssl-mode=VERIFY_IDENTITY "$VV_STUDIO_DB_NAME" < /tmp/schema.sql
+          for key in VV_STUDIO_DB_HOST VV_STUDIO_DB_PORT VV_STUDIO_DB_NAME VV_STUDIO_DB_USER VV_STUDIO_DB_PASSWORD; do
+            if [ -z "${!key}" ]; then
+              echo "::error::Missing database setting $key for the production environment."
+              exit 1
+            fi
+          done
+          # Select the already provisioned database using its configured name.
+          sed -e '/^CREATE DATABASE /d' -e '/^USE /d' database/schema.sql \
+            | mysql --host="$VV_STUDIO_DB_HOST" --port="$VV_STUDIO_DB_PORT" \
+                --user="$VV_STUDIO_DB_USER" --connect-timeout=10 \
+                --ssl-mode=VERIFY_IDENTITY --ssl-ca=/etc/ssl/certs/ca-certificates.crt "$VV_STUDIO_DB_NAME"
           echo "Schema imported."
 
       - name: Create admin account
         if: ${{ inputs.create_admin }}
         env:
           ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          ADMIN_EMAIL: ${{ inputs.admin_email }}
         run: |
           test -n "$ADMIN_PASSWORD" || { echo "::error::ADMIN_PASSWORD secret is missing"; exit 1; }
-          printf '%s\n' "$ADMIN_PASSWORD" | php scripts/manage-user.php create-admin "${{ inputs.admin_email }}" "Velvet Vogue Admin"
+          test -n "$ADMIN_EMAIL" || { echo "::error::Enter an admin email when create_admin is enabled."; exit 1; }
+          printf '%s\n' "$ADMIN_PASSWORD" | php scripts/manage-user.php create-admin "$ADMIN_EMAIL" "Velvet Vogue Admin"

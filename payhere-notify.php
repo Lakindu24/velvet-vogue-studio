@@ -1,10 +1,57 @@
 <?php
+declare(strict_types=1);
+
+define('VV_STUDIO_STATELESS', true);
 require __DIR__.'/includes/bootstrap.php';
-if($_SERVER['REQUEST_METHOD']!=='POST'||!gateway_ready()){http_response_code(400);exit;}
-$c=config();$m=post('merchant_id');$ref=post('order_id');$amt=post('payhere_amount');$cur=post('payhere_currency');$status=post('status_code');$sig=post('md5sig');
-if(!hash_equals($c['merchant_id'],$m)||$cur!=='LKR'||!preg_match('/^\d+\.\d{2}$/',$amt)||!in_array($status,['2','0','-1','-2','-3'],true)||!hash_equals(notify_hash($m,$ref,$amt,$cur,$status,$c['merchant_secret']),strtoupper($sig))){http_response_code(400);exit('Invalid notification');}
-$pdo=db();$pdo->beginTransaction();try{$o=one('SELECT * FROM orders WHERE reference=? FOR UPDATE',[$ref]);if(!$o||$o['payment_method']!=='payhere'||cents($o['total'])!==cents($amt)){ $pdo->rollBack();http_response_code(400);exit('Order mismatch');}
-if($status==='2'&&!in_array($o['payment_status'],['paid','chargeback'],true)){run("UPDATE orders SET payment_status='paid',status=?,gateway_id=? WHERE id=?",[$o['stock_released']?'Review':'Placed',substr(post('payment_id'),0,120),$o['id']]);}
-elseif(in_array($status,['-1','-2'],true)&&$o['payment_status']==='pending'){release_stock($o);run('UPDATE orders SET payment_status=?,status=? WHERE id=?',[$status==='-1'?'cancelled':'failed','Cancelled',$o['id']]);}
-elseif($status==='-3'&&$o['payment_status']==='paid'){run("UPDATE orders SET payment_status='chargeback',status='Review' WHERE id=?",[$o['id']]);}
-$pdo->commit();echo 'OK';}catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();error_log((string)$e);http_response_code(500);}
+
+header('Content-Type: text/plain; charset=utf-8');
+header('Cache-Control: no-store');
+
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    header('Allow: POST');
+    http_response_code(405);
+    exit;
+}
+if (!gateway_ready()) {
+    http_response_code(503);
+    exit('Sandbox unavailable');
+}
+
+$settings = config();
+$merchant = post('merchant_id');
+$reference = post('order_id');
+$amount = post('payhere_amount');
+$currency = post('payhere_currency');
+$code = post('status_code');
+$signature = strtoupper(post('md5sig'));
+$paymentId = post('payment_id');
+$outcomes = ['2' => 'success', '0' => 'pending', '-1' => 'cancel', '-2' => 'failure', '-3' => 'chargeback'];
+
+if (!hash_equals($settings['merchant_id'], $merchant)
+    || !preg_match('/^VV-[A-F0-9]{16}$/D', $reference)
+    || $currency !== 'LKR'
+    || !preg_match('/^\d{1,10}\.\d{2}$/D', $amount)
+    || !isset($outcomes[$code])
+    || (in_array($code, ['2', '-3'], true) && ($paymentId === '' || strlen($paymentId) > 120))
+    || !hash_equals(notify_hash($merchant, $reference, $amount, $currency, $code, $settings['merchant_secret']), $signature)) {
+    http_response_code(400);
+    exit('Invalid notification');
+}
+
+try {
+    $pdo = db();
+    $pdo->beginTransaction();
+    $order = one('SELECT * FROM orders WHERE reference=? FOR UPDATE', [$reference]);
+    if (!$order || $order['payment_method'] !== 'payhere' || cents($order['total']) !== cents($amount)) {
+        $pdo->rollBack();
+        http_response_code(400);
+        exit('Order mismatch');
+    }
+    record_payment_result($order, $outcomes[$code], $paymentId);
+    $pdo->commit();
+    echo 'OK';
+} catch (Throwable $error) {
+    if (isset($pdo) && $pdo->inTransaction()) $pdo->rollBack();
+    error_log('PayHere sandbox notification failed: '.$error->getMessage());
+    http_response_code(500);
+}

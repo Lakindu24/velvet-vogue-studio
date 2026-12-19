@@ -1,4 +1,4 @@
-FROM php:8.2-apache
+FROM php:8.5-apache
 
 RUN docker-php-ext-install pdo_mysql \
     && a2enmod headers rewrite \
@@ -6,12 +6,15 @@ RUN docker-php-ext-install pdo_mysql \
 
 # Behind Render's TLS proxy: tell PHP the request was HTTPS so secure cookies work.
 RUN printf '%s\n' \
-    'SetEnvIf X-Forwarded-Proto "https" HTTPS=on' \
+    'SetEnvIf X-Forwarded-Proto "^https$" HTTPS=on' \
     'ServerName localhost' \
     > /etc/apache2/conf-available/proxy-https.conf \
     && a2enconf proxy-https
 
-COPY . /var/www/html/
+COPY index.php healthz.php payhere-notify.php .htaccess /var/www/html/
+COPY assets/ /var/www/html/assets/
+COPY includes/ /var/www/html/includes/
+COPY scripts/ /var/www/html/scripts/
 RUN mkdir -p /var/www/html/assets/uploads \
     && chown -R www-data:www-data /var/www/html/assets/uploads
 

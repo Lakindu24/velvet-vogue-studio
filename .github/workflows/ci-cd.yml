@@ -10,37 +10,36 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 concurrency:
   group: ci-cd-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
     name: Lint and test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
       - uses: shivammathur/setup-php@v2
         with:
-          php-version: "8.2"
+          php-version: "8.5"
           extensions: pdo, pdo_mysql, mbstring, fileinfo, openssl
           tools: none
 
       - name: PHP syntax check
-        run: |
-          status=0
-          while IFS= read -r file; do
-            php -l "$file" > /dev/null || status=1
-          done < <(find . -name '*.php' -not -path './.git/*')
-          exit $status
+        run: git ls-files -z '*.php' | xargs -0 -r -n1 php -l
 
       - name: Helper unit tests
         run: php tests/helpers.php
 
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "24"
 
       - name: JavaScript syntax check
         run: |
@@ -49,8 +48,9 @@ jobs:
           done
 
   docker:
-    name: Docker image build
-    runs-on: ubuntu-latest
+    name: Docker build and MySQL smoke test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     needs: test
     steps:
       - uses: actions/checkout@v4
@@ -66,43 +66,84 @@ jobs:
           cache-to: type=gha,mode=max
       - name: Container smoke test
         run: |
-          docker run -d --name vv -p 8080:10000 velvet-vogue-studio:ci
-          for i in $(seq 1 20); do
-            code=$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:8080/assets/style.css" || true)
-            [ "$code" = "200" ] && exit 0
+          trap 'docker logs vv 2>/dev/null || true; docker logs vv-db 2>/dev/null || true' ERR
+          docker network create vv-ci
+          docker run -d --name vv-db --network vv-ci \
+            -e MYSQL_ROOT_PASSWORD=ci-root-only -e MYSQL_DATABASE=velvet_vogue_studio \
+            -e MYSQL_USER=velvet_ci -e MYSQL_PASSWORD=ci-app-only mysql:8.4
+          mysql_ready=(docker exec -e MYSQL_PWD=ci-app-only vv-db mysql -h 127.0.0.1 -u velvet_ci)
+          for attempt in $(seq 1 45); do
+            if "${mysql_ready[@]}" -e 'SELECT 1' >/dev/null 2>&1; then break; fi
             sleep 2
           done
-          docker logs vv
-          exit 1
+          "${mysql_ready[@]}" -e 'SELECT 1' >/dev/null
+          docker exec -i -e MYSQL_PWD=ci-root-only vv-db mysql -u root < database/schema.sql
+
+          docker run -d --name vv --network vv-ci -p 127.0.0.1:8080:10000 \
+            -e VV_STUDIO_DB_HOST=vv-db -e VV_STUDIO_DB_USER=velvet_ci \
+            -e VV_STUDIO_DB_PASSWORD=ci-app-only -e RENDER_GIT_COMMIT="$GITHUB_SHA" velvet-vogue-studio:ci
+
+          site=http://127.0.0.1:8080
+          curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 2 --max-time 5 "$site/healthz.php" \
+            | jq -e --arg revision "$GITHUB_SHA" '.status == "ok" and .revision == $revision'
+          curl -fsS "$site/index.php?page=shop&q=Esse" -o "$RUNNER_TEMP/shop.html"
+          grep -Fq '1 product found' "$RUNNER_TEMP/shop.html"
+          grep -Fq 'Essential Cotton Tee' "$RUNNER_TEMP/shop.html"
+          curl -fsS "$site/assets/images/catalogue/1-white.webp" -o /dev/null
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$site/includes/config.php")" = 403
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$site/Dockerfile")" = 404
+
+      - name: Payment flow integration tests
+        run: |
+          python3 tests/payment-flow.py http://127.0.0.1:8080
+
+          trap 'docker logs vv-payhere 2>/dev/null || true' ERR
+          docker run -d --name vv-payhere --network vv-ci -p 127.0.0.1:8081:10000 \
+            -e VV_STUDIO_DB_HOST=vv-db -e VV_STUDIO_DB_USER=velvet_ci \
+            -e VV_STUDIO_DB_PASSWORD=ci-app-only -e VV_STUDIO_PAYMENT_MODE=sandbox \
+            -e VV_STUDIO_MERCHANT_ID=999000 -e VV_STUDIO_MERCHANT_SECRET=ci-fixture-only \
+            -e VV_STUDIO_PUBLIC_URL=https://sandbox-staging.example.test velvet-vogue-studio:ci
+          curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 2 --max-time 5 \
+            http://127.0.0.1:8081/healthz.php -o /dev/null
+          VV_PAYMENT_TEST_SECRET=ci-fixture-only python3 tests/payment-flow.py http://127.0.0.1:8081
 
   deploy:
     name: Deploy to Render
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     needs: [test, docker]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     environment:
       name: production
-      url: ${{ vars.SITE_URL }}
+      url: ${{ vars.SITE_URL || 'https://velvet-vogue-studio.onrender.com' }}
     env:
-      RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+      SITE_URL: ${{ vars.SITE_URL || 'https://velvet-vogue-studio.onrender.com' }}
     steps:
       - name: Trigger Render deploy
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
         run: |
           if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
-            echo "::warning::RENDER_DEPLOY_HOOK_URL secret is not set; skipping deploy."
-            exit 0
+            echo '::error::Configure RENDER_DEPLOY_HOOK_URL for the production environment.'
+            exit 1
           fi
-          curl --fail --silent --show-error -X POST "$RENDER_DEPLOY_HOOK_URL"
+          if [[ "$SITE_URL" != https://* ]]; then
+            echo '::error::Configure SITE_URL with the HTTPS URL of the Render service.'
+            exit 1
+          fi
+          curl --fail --silent --show-error --max-time 20 --output /dev/null \
+            --get --data-urlencode "ref=$GITHUB_SHA" "$RENDER_DEPLOY_HOOK_URL"
 
-      - name: Wait for the live site
-        if: ${{ vars.SITE_URL != '' }}
+      - name: Verify the deployed revision
         run: |
-          sleep 60
-          for i in $(seq 1 30); do
-            code=$(curl -s -o /dev/null -w '%{http_code}' "${{ vars.SITE_URL }}/index.php?page=home" || true)
-            echo "attempt $i: HTTP $code"
-            [ "$code" = "200" ] && exit 0
-            sleep 15
+          for attempt in $(seq 1 55); do
+            if curl --fail --silent --max-time 5 "${SITE_URL%/}/healthz.php" \
+              | jq -e --arg revision "$GITHUB_SHA" '.status == "ok" and .revision == $revision' >/dev/null; then
+              echo "Render is serving $GITHUB_SHA with a ready database."
+              exit 0
+            fi
+            echo "Attempt $attempt: waiting for the tested revision."
+            sleep 10
           done
-          echo "::error::Site did not become healthy in time."
+          echo '::error::Render did not serve the tested revision before the timeout.'
           exit 1

@@ -1,7 +1,17 @@
 <?php
 require __DIR__.'/includes/bootstrap.php';
 // A CLI-only fixture renderer exists separately; the web application always uses MySQL.
-try{require __DIR__.'/includes/actions.php';$u=user();$page=query('page')?:'home';$allowed=['home','shop','product','cart','login','register','account','checkout','order','support','admin','admin-edit'];if(!in_array($page,$allowed,true)){http_response_code(404);$page='home';}if(in_array($page,['account','checkout','order'],true)&&!$u){flash('Sign in to continue.');go('login');}if(str_starts_with($page,'admin')&&(!$u||$u['role']!=='admin')){http_response_code(403);$page='login';}if($page==='checkout'&&(!$u||$u['role']!=='customer'))go('admin');if($page==='checkout'&&!rows())go('cart');
+try{require __DIR__.'/includes/actions.php';$u=user();$page=query('page')?:'home';$allowed=['home','shop','product','cart','login','register','account','checkout','order','test-payment','card-payment','payment-status','support','admin','admin-edit'];if(!in_array($page,$allowed,true)){http_response_code(404);$page='home';}if(in_array($page,['account','checkout','order','test-payment','card-payment'],true)&&!$u){flash('Sign in to continue.');go('login');}if(str_starts_with($page,'admin')&&(!$u||$u['role']!=='admin')){http_response_code(403);$page='login';}if($page==='checkout'&&(!$u||$u['role']!=='customer'))go('admin');if($page==='checkout'&&!rows())go('cart');
+if ($page === 'test-payment') go('order', ['id' => (int)query('id')]);
+if ($page === 'payment-status') {
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    $payment = $u ? one('SELECT payment_status FROM orders WHERE id=? AND user_id=?', [(int)query('id'), $u['id']]) : null;
+    if (!$payment) http_response_code($u ? 404 : 401);
+    echo json_encode($payment ?? ['error' => 'Order unavailable']);
+    exit;
+}
+
 $flash=$_SESSION['flash']??null;unset($_SESSION['flash']);$bag=array_sum($_SESSION['cart']??[]);
 function card(array $product, string $colour = '', bool $showColours = false): void {
     $colours = get_colors($product['id']);
